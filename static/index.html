@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CREDO Zoo</title>
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="currentColor" opacity=".22"/><circle cx="12" cy="12" r="4.2" fill="currentColor"/></symbol>
+    <symbol id="i-tracks" viewBox="0 0 24 24"><path d="M4.5 19.5 19.5 4.5" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-worms" viewBox="0 0 24 24"><path d="M3.5 15.5c2.5-7 5.5-7 7 0s4.5 6.5 6.5 0 2.5-6 3.5-6.5" stroke="currentColor" stroke-width="3" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-artefacts" viewBox="0 0 24 24"><g fill="currentColor"><rect x="3" y="4" width="3.5" height="3.5" rx=".6"/><rect x="15" y="3" width="3.5" height="3.5" rx=".6"/><rect x="9.5" y="10.5" width="3.5" height="3.5" rx=".6"/><rect x="17.5" y="14.5" width="3.5" height="3.5" rx=".6"/><rect x="4" y="17" width="3.5" height="3.5" rx=".6"/><rect x="12" y="18.5" width="2.5" height="2.5" rx=".5" opacity=".6"/><rect x="7.5" y="1.5" width="2.5" height="2.5" rx=".5" opacity=".6"/></g></symbol>
+    <symbol id="i-signal" viewBox="0 0 24 24"><path d="M4 20c4-3 7-7 9.5-11" stroke="currentColor" stroke-width="3" stroke-linecap="round" fill="none"/><circle cx="17" cy="6" r="3.3" fill="currentColor"/></symbol>
+    <symbol id="i-uncertain" viewBox="0 0 24 24"><path d="M8.6 8.8a3.6 3.6 0 1 1 5.3 3.2c-1.1.6-1.9 1.4-1.9 2.6v.6" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" fill="none"/><circle cx="12" cy="19.2" r="1.6" fill="currentColor"/></symbol>
+    <symbol id="i-frame" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="17" height="17" rx="2" stroke="currentColor" stroke-width="2.4" fill="none"/><path d="M8 12h8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+
+<header class="topbar">
+  <div class="brand">
+    <img src="/static/favicon.svg" alt="" width="34" height="34">
+    <div>
+      <h1>CREDO Zoo</h1>
+      <p>Ręczna klasyfikacja detekcji z matryc CMOS · ślady cząstek vs artefakty</p>
+    </div>
+  </div>
+  <label class="annotator" id="annotator-wrap">
+    <span>Klasyfikujący</span>
+    <input id="annotator" placeholder="np. student_1" maxlength="40" autocomplete="off" spellcheck="false">
+  </label>
+  <div class="seg" id="taskmode" role="group" aria-label="Tryb etykietowania">
+    <button type="button" data-task="4class" aria-pressed="true">4 klasy</button>
+    <button type="button" data-task="binary" aria-pressed="false">Binarny <kbd>B</kbd></button>
+  </div>
+  <button type="button" class="ghost" id="btn-help">Skróty i ściąga <kbd>?</kbd></button>
+</header>
+
+<main class="layout">
+  <aside class="col col-left">
+    <section class="card">
+      <h2>Źródło i filtr</h2>
+      <label class="field"><span>Źródło</span><select id="source"></select></label>
+      <p class="hint" id="source-desc"></p>
+      <label class="field" id="row-folder"><span>Folder</span><select id="folder"></select></label>
+      <label class="field" id="row-regime"><span>Reżim jasności</span><select id="regime"></select></label>
+      <label class="field" id="row-year" hidden><span>Rok</span><select id="year"></select></label>
+      <div class="row2">
+        <label class="field"><span>Kolejność</span>
+          <select id="order"><option value="random">losowa (seed)</option><option value="sequential">sekwencyjna</option></select>
+        </label>
+        <label class="field" id="row-seed"><span>Seed</span><input id="seed" maxlength="60" autocomplete="off" spellcheck="false"></label>
+      </div>
+      <p class="hint">Ten sam seed = ta sama kolejność. Wspólny seed (np. <code>zespol</code>) daje wszystkim te same zdjęcia, co przydaje się do konsensusu.</p>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>Ostatnie decyzje</h2><button type="button" class="small" id="btn-undo">Cofnij <kbd>Z</kbd></button></div>
+      <ol class="recent" id="recent"></ol>
+      <p class="hint" id="recent-hint">Kliknij pozycję, aby poprawić decyzję (nowa etykieta zastąpi poprzednią).</p>
+    </section>
+  </aside>
+
+  <section class="col col-center">
+    <div class="stage card">
+      <div class="stage-head">
+        <div class="meta" id="meta"></div>
+        <div class="badges" id="badges"></div>
+      </div>
+      <div class="stage-body">
+        <div class="viewer" id="viewer">
+          <img id="img-main" alt="Powiększony podgląd detekcji" draggable="false">
+          <div class="flash" id="flash" aria-hidden="true"></div>
+          <div class="empty" id="empty" hidden></div>
+        </div>
+        <div class="thumbs">
+          <figure><div class="thumb-box"><img id="img-1x" alt="Podgląd 1:1" draggable="false"></div><figcaption>1:1</figcaption></figure>
+          <figure><div class="thumb-box"><img id="img-orig" alt="Oryginał 2×" draggable="false"></div><figcaption>Oryginał 2×</figcaption></figure>
+        </div>
+      </div>
+      <div class="viewbar">
+        <div class="seg" id="views" role="group" aria-label="Tryb wyświetlania">
+          <button type="button" data-view="orig" aria-pressed="true">Oryginał <kbd>Q</kbd></button>
+          <button type="button" data-view="stretch" aria-pressed="false">Auto-kontrast <kbd>W</kbd></button>
+          <button type="button" data-view="log" aria-pressed="false">Skala log <kbd>E</kbd></button>
+          <button type="button" data-view="neg" aria-pressed="false">Negatyw <kbd>R</kbd></button>
+        </div>
+        <label class="check"><input type="checkbox" id="hide-frame"> Ukryj ramkę UI <kbd>H</kbd></label>
+      </div>
+      <div class="progress" id="progress"></div>
+    </div>
+  </section>
+
+  <aside class="col col-right">
+    <section class="card task">
+      <h2 class="question" id="question">Co widać na tym obrazie?</h2>
+      <p class="need-name" id="need-name" hidden>Wpisz nazwę w polu <b>Klasyfikujący</b> (u góry), aby zapisywać decyzje.</p>
+      <div class="answers" id="answers-4class">
+        <button type="button" class="answer" data-label="dots" style="--c:var(--c-dots)"><svg class="ico"><use href="#i-dots"/></svg><span><span class="name">Dot</span><span class="desc">punkt, mała okrągła plamka</span></span><kbd>1</kbd></button>
+        <button type="button" class="answer" data-label="tracks" style="--c:var(--c-tracks)"><svg class="ico"><use href="#i-tracks"/></svg><span><span class="name">Track</span><span class="desc">prosty, wydłużony ślad</span></span><kbd>2</kbd></button>
+        <button type="button" class="answer" data-label="worms" style="--c:var(--c-worms)"><svg class="ico"><use href="#i-worms"/></svg><span><span class="name">Worm</span><span class="desc">zakrzywiony / rozgałęziony ślad</span></span><kbd>3</kbd></button>
+        <button type="button" class="answer" data-label="artefacts" style="--c:var(--c-artefacts)"><svg class="ico"><use href="#i-artefacts"/></svg><span><span class="name">Artefakt</span><span class="desc">szum, gorące piksele, prześwietlenie, UI</span></span><kbd>4</kbd></button>
+        <button type="button" class="answer subtle" data-label="uncertain" style="--c:var(--c-uncertain)"><svg class="ico"><use href="#i-uncertain"/></svg><span><span class="name">Niepewny / pomiń</span></span><kbd>5 / Spacja</kbd></button>
+      </div>
+      <div class="answers binary" id="answers-binary" hidden>
+        <button type="button" class="answer" data-label="artefacts" style="--c:var(--c-artefacts)"><svg class="ico"><use href="#i-artefacts"/></svg><span><span class="name">Artefakt</span></span><kbd>A / ←</kbd></button>
+        <button type="button" class="answer" data-label="signal" style="--c:var(--c-signal)"><svg class="ico"><use href="#i-signal"/></svg><span><span class="name">Prawdziwy ślad</span><span class="desc">sygnał</span></span><kbd>S / →</kbd></button>
+        <button type="button" class="answer subtle wide" data-label="uncertain" style="--c:var(--c-uncertain)"><svg class="ico"><use href="#i-uncertain"/></svg><span><span class="name">Niepewny / pomiń</span></span><kbd>Spacja</kbd></button>
+      </div>
+      <div class="tags-wrap">
+        <span class="tags-title">Tagi (opcjonalne)</span>
+        <div class="tags" id="tags"></div>
+      </div>
+      <div class="audit">
+        <label class="check"><input type="checkbox" id="audit"> Pokaż predykcję starego modelu (po kliknięciu / do audytu)</label>
+        <button type="button" class="small" id="btn-reveal" hidden>Pokaż predykcję <kbd>P</kbd></button>
+        <div class="ai-box" id="ai-box" hidden></div>
+      </div>
+    </section>
+
+    <section class="card stats-card">
+      <div class="card-head">
+        <h2>Statystyki</h2>
+        <div class="seg small" id="stats-who" role="group" aria-label="Czyje decyzje">
+          <button type="button" data-who="me" aria-pressed="true">Ja</button>
+          <button type="button" data-who="team" aria-pressed="false">Zespół</button>
+        </div>
+      </div>
+      <div class="seg small full" id="stats-scope" role="group" aria-label="Zakres statystyk">
+        <button type="button" data-scope="filter" aria-pressed="true">Bieżący filtr</button>
+        <button type="button" data-scope="source" aria-pressed="false">Całe źródło</button>
+      </div>
+      <div id="stats" class="stats" aria-live="polite"></div>
+      <button type="button" class="primary" id="btn-export">Eksportuj zbiór…</button>
+    </section>
+  </aside>
+</main>
+
+<dialog id="dlg-export" aria-labelledby="exp-title">
+  <form method="dialog" id="form-export">
+    <div class="dlg-head"><h2 id="exp-title">Eksport oznaczonego zbioru</h2><button type="submit" value="cancel" class="ghost small" aria-label="Zamknij">✕</button></div>
+    <fieldset>
+      <legend>Układ folderów</legend>
+      <label class="radio"><input type="radio" name="layout" value="4class" checked> 4 klasy: <code>artefacts/ dots/ tracks/ worms/</code></label>
+      <label class="radio"><input type="radio" name="layout" value="binary"> binarny: <code>artefact/ signal/</code></label>
+    </fieldset>
+    <fieldset class="grid2">
+      <legend>Konsensus</legend>
+      <label class="field"><span>Minimalna liczba zgodnych osób (K)</span><input type="number" name="min_agree" min="1" max="50" value="1"></label>
+      <label class="check"><input type="checkbox" name="unanimous"> wymagaj jednomyślności</label>
+    </fieldset>
+    <fieldset class="grid2">
+      <legend>Zakres</legend>
+      <label class="radio"><input type="radio" name="scope" value="current" checked> tylko bieżące źródło</label>
+      <label class="radio"><input type="radio" name="scope" value="all"> wszystkie źródła</label>
+      <label class="radio"><input type="radio" name="who" value="all" checked> decyzje wszystkich osób</label>
+      <label class="radio"><input type="radio" name="who" value="me"> tylko moje decyzje</label>
+    </fieldset>
+    <p class="hint">Głos „niepewny” nie liczy się do konsensusu. W układzie 4-klasowym pomijany jest też „sygnał” z trybu binarnego (bez podtypu). Remis na 1. miejscu oznacza pominięcie obrazu. Pliki są kopiowane, oryginały zostają nietknięte.</p>
+    <div class="dlg-actions">
+      <button type="button" class="primary" id="btn-do-export">Eksportuj</button>
+    </div>
+    <div id="export-result" class="export-result" aria-live="polite"></div>
+  </form>
+</dialog>
+
+<dialog id="dlg-help" aria-labelledby="help-title">
+  <div class="dlg-head"><h2 id="help-title">Skróty klawiszowe i ściąga</h2><button type="button" class="ghost small" id="btn-help-close" aria-label="Zamknij">✕</button></div>
+  <div class="help-grid">
+    <table class="keys">
+      <tbody>
+        <tr><th colspan="2">Tryb 4-klasowy</th></tr>
+        <tr><td><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> <kbd>4</kbd></td><td>Dot · Track · Worm · Artefakt</td></tr>
+        <tr><td><kbd>5</kbd> / <kbd>Spacja</kbd></td><td>Niepewny / pomiń</td></tr>
+        <tr><th colspan="2">Tryb binarny (<kbd>B</kbd> przełącza)</th></tr>
+        <tr><td><kbd>A</kbd> / <kbd>←</kbd></td><td>Artefakt</td></tr>
+        <tr><td><kbd>S</kbd> / <kbd>→</kbd></td><td>Prawdziwy ślad (sygnał)</td></tr>
+        <tr><td><kbd>Spacja</kbd> / <kbd>5</kbd></td><td>Niepewny / pomiń</td></tr>
+        <tr><th colspan="2">Podgląd</th></tr>
+        <tr><td><kbd>Q</kbd> <kbd>W</kbd> <kbd>E</kbd> <kbd>R</kbd></td><td>Oryginał · Auto-kontrast · Log · Negatyw</td></tr>
+        <tr><td><kbd>V</kbd></td><td>następny tryb podglądu</td></tr>
+        <tr><td><kbd>H</kbd></td><td>ukryj / pokaż ramkę UI</td></tr>
+        <tr><th colspan="2">Pozostałe</th></tr>
+        <tr><td><kbd>6</kbd> <kbd>7</kbd> <kbd>8</kbd> <kbd>9</kbd></td><td>tagi: ramka UI · jasne tło · bardzo słaby · wielokrotny ślad</td></tr>
+        <tr><td><kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Z</kbd></td><td>cofnij ostatnią decyzję</td></tr>
+        <tr><td><kbd>P</kbd></td><td>pokaż predykcję modelu (gdy włączony audyt)</td></tr>
+        <tr><td><kbd>?</kbd> / <kbd>Esc</kbd></td><td>pomoc / zamknij okno</td></tr>
+      </tbody>
+    </table>
+    <div class="guide">
+      <p><b>Auto-kontrast</b> rozciąga zakres min–max obrazu (bez pikseli ramki UI) do 0–255. <b>Skala log</b> mocno wzmacnia najsłabsze piksele, więc pomaga przy obrazach z max&nbsp;&lt;&nbsp;40. <b>Negatyw</b> to odwrócony auto-kontrast.</p>
+      <p><b>Ślepe etykietowanie:</b> domyślnie nie widać predykcji modelu. Jeśli ją podejrzysz, decyzja dostaje w CSV znacznik <code>ai_revealed=1</code>.</p>
+      <p><b>Odsetek artefaktów</b> w statystykach jest reprezentatywny dla paczki tylko przy kolejności losowej bez filtra.</p>
+    </div>
+  </div>
+  <div class="examples-head"><h3>Przykłady z oznaczonego zbioru treningowego (hit-images)</h3><button type="button" class="small" id="btn-more-examples">Losuj inne</button></div>
+  <div class="examples" id="examples"></div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="/static/app.js"></script>
+</body>
+</html>
